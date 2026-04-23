@@ -4,119 +4,131 @@ from gtts import gTTS
 from reportlab.pdfgen import canvas
 import os
 
-st.title("📚 Wikipedia Summary")
+st.set_page_config(page_title="AI Based Wikipedia Summary WebApp", page_icon="📚", layout="wide")
 
-if "menu" not in st.session_state:
-    st.session_state.menu = "main"
+st.markdown("""
+    <h1 style='text-align: center;'>📚 Wikipedia Summarizer</h1>
+    <p style='text-align: center;'>Search → Summarize → Export (Audio / PDF)</p>
+    <hr>
+""", unsafe_allow_html=True)
+
+if "step" not in st.session_state:
+    st.session_state.step = 1
     st.session_state.results = []
     st.session_state.summary = ""
 
-if st.session_state.menu == "main":
-    st.write("=== Enter the choice ===")
-    choice = st.radio("", ["StartSearch", "Exit"])
+col1, col2 = st.columns([2, 1])
 
-    if choice == "StartSearch":
-        if st.button("Continue"):
-            st.session_state.menu = "search"
-            st.rerun()
+with col1:
 
-    elif choice == "Exit":
-        st.write("Program Ended")
+    if st.session_state.step == 1:
+        query = st.text_input("🔍 Enter a topic")
 
-elif st.session_state.menu == "search":
-    query = st.text_input("Enter the keyword")
+        if st.button("Search"):
+            with st.spinner("Searching Wikipedia..."):
+                try:
+                    results = wikipedia.search(query)
+                    if results:
+                        st.session_state.results = results
+                        st.session_state.step = 2
+                        st.rerun()
+                    else:
+                        st.warning("No results found")
+                except Exception as e:
+                    st.error(e)
 
-    if st.button("Search"):
-        try:
-            results = wikipedia.search(query)
-            if results:
-                st.session_state.results = results
-                st.session_state.menu = "select"
-                st.rerun()
-            else:
-                st.warning("No results found")
-        except Exception as e:
-            st.error(f"Exception is {e}")
+    elif st.session_state.step == 2:
+        st.subheader("📌 Select a Topic")
 
-elif st.session_state.menu == "select":
-    st.write("### Select the options from here")
+        option = st.selectbox("Choose from results", st.session_state.results)
 
-    for i, item in enumerate(st.session_state.results, start=1):
-        st.write(f"{i} -- {item}")
+        if st.button("Generate Summary"):
+            with st.spinner("Generating summary..."):
+                try:
+                    summary = wikipedia.summary(option)
+                    st.session_state.summary = summary
+                    st.session_state.step = 3
+                    st.rerun()
+                except Exception as e:
+                    st.error(e)
 
-    inp = st.number_input(
-        "Enter the input you want to brief",
-        min_value=1,
-        max_value=len(st.session_state.results),
-        step=1
-    )
+    elif st.session_state.step == 3:
+        st.subheader("📖 Summary")
+        st.success("Summary generated successfully!")
 
-    if st.button("Confirm"):
-        try:
-            summary = wikipedia.summary(st.session_state.results[int(inp) - 1])
-            st.session_state.summary = summary
-            st.session_state.menu = "format"
-            st.rerun()
-        except Exception as e:
-            st.error(f"Exception is {e}")
+        st.write(st.session_state.summary)
 
-elif st.session_state.menu == "format":
-    st.subheader("Summary")
-    st.write(st.session_state.summary)
+        st.markdown("---")
 
-    fmt = st.radio("Enter the format you want", ["audio", "pdf"])
-    filename = st.text_input("Enter the filename (without extension)")
+        st.subheader("📥 Export Options")
 
-    if st.button("Generate"):
-        try:
+        fmt = st.radio("Choose format", ["Audio", "PDF"])
+        filename = st.text_input("File name", value="summary")
+
+        if st.button("Generate File"):
             if not filename:
-                st.warning("Enter the valid filename")
+                st.warning("Please enter filename")
             else:
-                summary = st.session_state.summary
+                try:
+                    summary = st.session_state.summary
 
-                if fmt == "audio":
-                    file_path = f"{filename}.mp3"
-                    gTTS(text=summary).save(file_path)
+                    if fmt == "Audio":
+                        file_path = f"{filename}.mp3"
+                        gTTS(text=summary).save(file_path)
 
-                    with open(file_path, "rb") as f:
-                        st.download_button("Download Audio", f, file_name=f"{filename}.mp3")
+                        with open(file_path, "rb") as f:
+                            st.download_button("⬇ Download Audio", f, file_name=file_path)
 
-                    os.remove(file_path)
-                    st.success("Your audio file is ready")
+                        os.remove(file_path)
 
-                elif fmt == "pdf":
-                    file_path = f"{filename}.pdf"
+                    elif fmt == "PDF":
+                        file_path = f"{filename}.pdf"
 
-                    c = canvas.Canvas(file_path)
-                    text = c.beginText(100, 800)
-                    text.setFont("Helvetica", 10)
+                        c = canvas.Canvas(file_path)
+                        text = c.beginText(50, 800)
+                        text.setFont("Helvetica", 10)
 
-                    words = summary.split()
-                    line = ""
+                        words = summary.split()
+                        line = ""
 
-                    for word in words:
-                        if len(line + word) < 90:
-                            line += word + " "
-                        else:
-                            text.textLine(line)
-                            line = word + " "
+                        for word in words:
+                            if len(line + word) < 90:
+                                line += word + " "
+                            else:
+                                text.textLine(line)
+                                line = word + " "
 
-                    text.textLine(line)
+                        text.textLine(line)
+                        c.drawText(text)
+                        c.save()
 
-                    c.drawText(text)
-                    c.save()
+                        with open(file_path, "rb") as f:
+                            st.download_button("⬇ Download PDF", f, file_name=file_path)
 
-                    with open(file_path, "rb") as f:
-                        st.download_button("Download PDF", f, file_name=f"{filename}.pdf")
+                        os.remove(file_path)
 
-                    os.remove(file_path)
-                    st.success("Your pdf file is ready")
+                    st.success("File ready for download!")
 
-        except Exception as e:
-            st.error(f"Exception is {e}")
+                except Exception as e:
+                    st.error(e)
 
-    if st.button("Back to Menu"):
-        st.session_state.menu = "main"
-        st.session_state.results = []
-        st.session_state.summary = ""
-        st.rerun()
+        if st.button("🔄 Start Again"):
+            st.session_state.step = 1
+            st.session_state.results = []
+            st.session_state.summary = ""
+            st.rerun()
+
+with col2:
+    st.markdown("### 📊 App Info")
+    st.info("""
+    This app lets you:
+    - Search topics from Wikipedia  
+    - Generate summaries  
+    - Convert to Audio or PDF  
+    """)
+
+    st.markdown("### 🚀 Built With")
+    st.write("- Python")
+    st.write("- Streamlit")
+    st.write("- gTTS")
+    st.write("- ReportLab")
